@@ -1,0 +1,192 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      # Let every version finish, so a failure shows which versions are affected.
+      fail-fast: false
+      matrix:
+        # Quoted, because YAML would otherwise read these as numbers.
+        python-version: ["3.12", "3.13", "3.14"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Create virtual environment
+        run: python -m venv .venv
+
+      - name: Install project in development mode
+        run: .venv/bin/python -m pip install --editable ".[dev]"
+
+      - name: Ruff lint
+        run: .venv/bin/ruff check .
+
+      - name: Ruff format
+        run: .venv/bin/ruff format --check .
+
+      - name: Mypy
+        run: .venv/bin/mypy
+
+      - name: Pytest
+        run: .venv/bin/pytest
+
+  almalinux:
+    name: AlmaLinux 10 unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container:
+      # almalinux:10 (10.3) as of 2026-12-27. The digest fixes the exact image.
+      image: almalinux:10@sha256:ccf217024b3d5e268cc208d1edb384a1edee6359370cf6ea1ecbc42254e57375
+    steps:
+      # The image has no Git, so this action downloads the files through the GitHub API.
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Uses the Python that is part of the AlmaLinux image, not setup-python.
+      - name: Check system Python version
+        run: |
+          python3 --version
+          python3 -c 'import sys; assert sys.version_info >= (3, 12), "Python 3.12 or newer is required"'
+
+      - name: Create virtual environment
+        run: python3 -m venv .venv
+
+      - name: Check virtual environment Python version
+        run: |
+          .venv/bin/python --version
+          .venv/bin/python -c 'import sys; assert sys.version_info >= (3, 12), "Python 3.12 or newer is required"'
+
+      - name: Install project in development mode
+        run: .venv/bin/python -m pip install --editable ".[dev]"
+
+      - name: Pytest
+        run: .venv/bin/pytest
+
+  dependency-scan:
+    name: Dependency scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install project and development tools
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --editable ".[dev]"
+
+      # pip builds packages in a temporary environment, so the build backend is never in .venv.
+      # Install the same requirements from pyproject.toml into an environment that can be scanned.
+      - name: Install build backend
+        run: |
+          python -m venv "$RUNNER_TEMP/build-env"
+          python -c 'import tomllib; print(*tomllib.load(open("pyproject.toml", "rb"))["build-system"]["requires"], sep="\n")' \
+            > "$RUNNER_TEMP/build-requirements.txt"
+          "$RUNNER_TEMP/build-env/bin/python" -m pip install --requirement "$RUNNER_TEMP/build-requirements.txt"
+          "$RUNNER_TEMP/build-env/bin/python" -m pip list
+
+      # A separate environment keeps pip-audit's own dependencies out of the results.
+      - name: Install pip-audit
+        run: |
+          python -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/python" -m pip install pip-audit==2.10.1
+
+      # OpsLab itself is skipped because it is not published on PyPI.
+      - name: Scan runtime and development packages
+        run: >-
+          "$RUNNER_TEMP/audit/bin/pip-audit"
+          --path .venv/lib/python3.12/site-packages
+          --skip-editable
+
+      # Runs even if the scan above found something, so one run shows both results.
+      - name: Scan build backend
+        if: ${{ !cancelled() }}
+        run: >-
+          "$RUNNER_TEMP/audit/bin/pip-audit"
+          --path "$RUNNER_TEMP/build-env/lib/python3.12/site-packages"
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Fetch the full history, because a deleted secret is still in old commits.
+          fetch-depth: 0
+
+      - name: Install Gitleaks
+        env:
+          VERSION: 8.30.1
+          # From gitleaks_8.30.1_checksums.txt in the official v8.30.1 release.
+          # See docs/phases/phase-0.md.
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --output "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $archive" | sha256sum --check
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP" gitleaks
+
+      # --redact keeps a found secret out of the public log.
+      - name: Scan Git history
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose .'
+
+  package:
+    name: Package build
+    needs: [checks, almalinux, dependency-scan, secret-scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Create virtual environment
+        run: python -m venv .venv
+
+      - name: Install project in development mode
+        run: .venv/bin/python -m pip install --editable ".[dev]"
+
+      - name: Remove old build output
+        run: rm -rf build dist
+
+      - name: Build source distribution and wheel
+        run: .venv/bin/python -m build
+
+      - name: Test built package
+        run: .venv/bin/pytest tests/package
