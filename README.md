@@ -39,10 +39,11 @@ PYTHON=python3.14  # Change this to match your system.
 "$PYTHON" --version
 ```
 
-If the version is 3.12 or newer, create the virtual environment and install the project in the same terminal:
+If the version is 3.12 or newer, create the virtual environment, upgrade `pip` and install the project in the same terminal. A new environment can contain an old `pip` with known vulnerabilities.
 
 ```bash
 "$PYTHON" -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install --editable ".[dev]"
 ```
 

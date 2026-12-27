@@ -1,6 +1,6 @@
 # Phase 0 report: Foundation
 
-Status: in progress. CI has not run on GitHub yet.
+Status: in progress. The first CI run on GitHub failed, and its fix has not run there yet.
 
 ## Machine validation
 
@@ -27,6 +27,23 @@ The `run` commands from `ci.yml` were executed on 2026-12-27 in clean copies of 
 
 Deliberate faults were added to separate copies to confirm that each check fails when it should.
 
+## First CI run on GitHub
+
+[Run 52012495379](https://github.com/MURADALV/OpsLab/actions/runs/52012495379) of commit `0393cbd` failed on 2026-12-27:
+
+| Job | Result |
+|---|---|
+| Python 3.12, 3.13, 3.14 | Passed |
+| AlmaLinux 10 unit tests | Passed |
+| Secret scan | Passed |
+| Dependency scan | **Failed**: 12 known vulnerabilities reported for `pip` 25.0.1 in each scanned environment |
+| Package build | Skipped, because the dependency scan failed |
+
+- **Cause:** Python 3.12.16 puts `pip` 25.0.1 into every new virtual environment.
+- **Why local checks missed it:** the Python 3.12 used locally came with a newer `pip`.
+- **Fix:** CI and the README now upgrade `pip` before installing anything else. No vulnerability is ignored.
+- **Local confirmation:** with `pip` 25.0.1 as the starting version, the old workflow fails in the same way and the corrected one passes.
+
 ## Gitleaks checksum
 
 CI downloads Gitleaks 8.30.1 and stops if the file does not match this SHA-256 value:
@@ -47,5 +64,5 @@ All three come from the same GitHub release. They show that the file is the publ
 
 ## Remaining work
 
-- Push the branch and confirm on GitHub that CI passes, rejects a deliberate fault, and passes again after the fault is removed.
+- Confirm on GitHub that the corrected CI passes, rejects a deliberate fault, and passes again after the fault is removed.
 - Record the command output from both VMs, including the interpreter path.
