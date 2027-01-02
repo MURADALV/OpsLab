@@ -15,7 +15,11 @@ OpsLab is an educational Linux server monitoring and DevOps project.
 
 ## Development setup
 
-You need Linux (or WSL2) and Python 3.12 or newer. The `python3` command can be an older version, so choose the interpreter by its full name:
+You need Linux (or WSL2) and one of the Python versions tested in CI: **3.12, 3.13 or 3.14**.
+
+Python 3.12 is the minimum, and `pip` refuses older versions. A version newer than 3.14 may install, but that does not mean it is supported: a new version is supported only after it is added to CI.
+
+The `python3` command can be an older version, so choose the interpreter by its full name:
 
 | System | `PYTHON` value | Extra package |
 |---|---|---|
@@ -39,7 +43,7 @@ PYTHON=python3.14  # Change this to match your system.
 "$PYTHON" --version
 ```
 
-If the version is 3.12 or newer, create the virtual environment, upgrade `pip` and install the project in the same terminal. A new environment can contain an old `pip` with known vulnerabilities.
+If the version is 3.12, 3.13 or 3.14, create the virtual environment, upgrade `pip` and install the project in the same terminal. A new environment can contain an old `pip` with known vulnerabilities.
 
 ```bash
 "$PYTHON" -m venv .venv
@@ -80,6 +84,8 @@ If the version in `src/opslab/__init__.py` changes, run the install command agai
 
 ## More information
 
+- [Architecture](docs/architecture.md)
+- [Architecture decision records](docs/adr/)
 - [Phase 0 report](docs/phases/phase-0.md)
 - [Changelog](CHANGELOG.md)
 - [Security policy](SECURITY.md)
