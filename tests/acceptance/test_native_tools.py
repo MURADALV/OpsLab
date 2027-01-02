@@ -86,8 +86,10 @@ def test_at1_system_information() -> None:
     assert system.distribution == os_release()["PRETTY_NAME"]
     assert system.kernel == run("uname", "-r")
     assert system.architecture == run("uname", "-m")
-    assert system.logical_cpus == int(run("nproc", "--all"))
-    print(f"{system.architecture}, {system.logical_cpus} logical CPUs")
+    # ADR 0006 replaces the comparison with `nproc --all`, which is only recorded here.
+    configured = run("nproc", "--all")
+    print(f"{system.architecture}, {system.logical_cpus} CPUs online, {configured} configured")
+    assert system.logical_cpus == int(run("getconf", "_NPROCESSORS_ONLN"))
 
 
 @contextmanager

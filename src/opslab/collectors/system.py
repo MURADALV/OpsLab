@@ -34,5 +34,6 @@ def _distribution() -> str:
 
 
 def _logical_cpus() -> int:
-    # All configured CPUs, the same number as `nproc --all` (AT-1).
-    return os.sysconf("SC_NPROCESSORS_CONF")
+    # Only CPUs that are online. `nproc --all` also counts the empty slots of a virtual
+    # machine (ADR 0006).
+    return os.sysconf("SC_NPROCESSORS_ONLN")

@@ -53,7 +53,7 @@ def test_successful_read_returns_the_value() -> None:
 
 def test_system_values(monkeypatch: pytest.MonkeyPatch) -> None:
     uname = SimpleNamespace(nodename="host", release="6.18", machine="x86_64")
-    sysconf = {"SC_NPROCESSORS_CONF": 4}.__getitem__
+    sysconf = {"SC_NPROCESSORS_ONLN": 4, "SC_NPROCESSORS_CONF": 128}.__getitem__
     monkeypatch.setattr(system, "os", SimpleNamespace(uname=lambda: uname, sysconf=sysconf))
     monkeypatch.setattr(platform, "freedesktop_os_release", lambda: {"PRETTY_NAME": "Linux X"})
 
@@ -67,7 +67,7 @@ def test_system_sources_fail_separately(monkeypatch: pytest.MonkeyPatch) -> None
 
     assert raw.distribution == Missing(Reason.UNAVAILABLE, "os-release: gone")
     assert raw.hostname == os.uname().nodename
-    assert raw.logical_cpus == os.sysconf("SC_NPROCESSORS_CONF")
+    assert raw.logical_cpus == os.sysconf("SC_NPROCESSORS_ONLN")
 
 
 def test_failed_uname_gives_no_hostname_kernel_or_architecture(
